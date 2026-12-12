@@ -22,11 +22,14 @@
     #open-chest:active { transform: translate(-50%, 3px); box-shadow: 0 2px 0 #51370f; }
     [hidden] { display: none !important; }
     .modal { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.68); }
-    .chest-panel { width: min(100%, 390px); padding: 22px; border: 3px solid #a98d54; border-radius: 10px; background: #2b2a20; box-shadow: 0 10px 0 #171710; text-align: center; }
+    .chest-panel { width: min(100%, 430px); padding: 22px; border: 3px solid #a98d54; border-radius: 10px; background: #2b2a20; box-shadow: 0 10px 0 #171710; text-align: center; }
     .chest-panel h2 { margin: 0 0 8px; color: #ffd84d; }
     .chest-panel p { margin: 0 0 18px; color: #e8dfc7; }
-    .loot { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
-    .loot span { padding: 13px 10px; border: 2px solid #6f684e; border-radius: 6px; background: #424031; }
+    .loot { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; margin: 0 0 20px; }
+    .social-slot { grid-row: 1; aspect-ratio: 1; display: grid; place-items: center; gap: 3px; padding: 6px 2px; border: 2px solid #6f684e; border-radius: 6px; background: #424031; color: #fff; font-size: clamp(9px, 2.8vw, 12px); }
+    .social-slot:first-child { grid-column: 1; }
+    .social-slot:last-child { grid-column: 5; }
+    .social-slot svg { width: min(100%, 44px); height: 38px; }
     #close-chest { padding: 10px 20px; border: 2px solid #c0ae76; border-radius: 6px; background: #58613a; }
     .hint { position: fixed; z-index: 2; right: 14px; bottom: max(20px, env(safe-area-inset-bottom)); max-width: 180px; color: #fff4d1; font-size: 12px; text-align: right; text-shadow: 0 2px 3px #000; }
     @media (max-width: 520px) { .hud p { font-size: 11px; }.hint { bottom: 150px; right: 12px; max-width: 125px; } }
@@ -49,8 +52,23 @@
   <div class="modal" id="chest-modal" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden>
     <section class="chest-panel">
       <h2 id="chest-title">Rương DracoMC</h2>
-      <p>Bạn tìm thấy kho báu!</p>
-      <div class="loot"><span>💎 Kim cương ×3</span><span>🪙 Vàng ×8</span></div>
+      <p>Bạn tìm thấy hai biểu tượng!</p>
+      <div class="loot" aria-label="TikTok và Discord, cách nhau ba ô trống">
+        <div class="social-slot" aria-label="TikTok">
+          <svg viewBox="0 0 48 48" role="img" aria-label="Biểu tượng TikTok">
+            <path fill="#25f4ee" d="M29 5h7c.5 5 3.2 8.2 8 9v7c-3.1 0-5.8-.9-8-2.5V32c0 8-5.5 13-13 13S10 40 10 33s5.5-12 13-12c1.2 0 2.1.1 3 .4v7.4a7 7 0 1 0 3 5.7V5z" transform="translate(-2 1)"/>
+            <path fill="#fe2c55" d="M27 5h7c.5 5 3.2 8.2 8 9v7c-3.1 0-5.8-.9-8-2.5V32c0 8-5.5 13-13 13S8 40 8 33s5.5-12 13-12c1.2 0 2.1.1 3 .4v7.4a7 7 0 1 0 3 5.7V5z" transform="translate(1 1)"/>
+            <path fill="#fff" d="M28 5h7c.5 5 3.2 8.2 8 9v7c-3.1 0-5.8-.9-8-2.5V32c0 8-5.5 13-13 13S9 40 9 33s5.5-12 13-12c1.2 0 2.1.1 3 .4v7.4a7 7 0 1 0 3 5.7V5z"/>
+          </svg>
+          TikTok
+        </div>
+        <div class="social-slot" aria-label="Discord">
+          <svg viewBox="0 0 48 48" role="img" aria-label="Biểu tượng Discord">
+            <path fill="#5865f2" d="M39 10a35 35 0 0 0-8.5-2.6l-1 2a31 31 0 0 0-9 0l-1-2A35 35 0 0 0 11 10C5.7 18 4.2 25.8 4.9 33.5a35 35 0 0 0 10.8 5.4l2.4-3.9-3.7-1.8.9-.7a24 24 0 0 0 17.4 0l.9.7-3.7 1.8 2.4 3.9a35 35 0 0 0 10.8-5.4C44.1 26.3 42.2 18.5 39 10ZM18 28.5c-2 0-3.5-1.8-3.5-4s1.5-4 3.5-4 3.5 1.8 3.5 4-1.5 4-3.5 4Zm12 0c-2 0-3.5-1.8-3.5-4s1.5-4 3.5-4 3.5 1.8 3.5 4-1.5 4-3.5 4Z"/>
+          </svg>
+          Discord
+        </div>
+      </div>
       <button id="close-chest">Đóng rương</button>
     </section>
   </div>
