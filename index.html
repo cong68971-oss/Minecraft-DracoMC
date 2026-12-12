@@ -77,212 +77,314 @@
       <button id="close-chest">Đóng rương</button>
     </section>
   </div>
-  <script type="module">
-    const status = document.querySelector('#status');
-    const hint = document.querySelector('#hint');
-    try {
-      const THREE = await import('https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js');
-      startGame(THREE);
-    } catch (error) {
-      console.error('Không tải được game 3D:', error);
-      status.textContent = 'Không tải được thế giới 3D. Hãy kiểm tra kết nối Internet rồi tải lại trang.';
-    }
-
-    function startGame(THREE) {
+  <script>
+    (() => {
       const canvas = document.querySelector('#world');
-      const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
-      renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
-      renderer.setSize(innerWidth, innerHeight);
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = THREE.BasicShadowMap;
+      const status = document.querySelector('#status');
+      const hint = document.querySelector('#hint');
+      const gl = canvas.getContext('webgl', { antialias: false, alpha: false });
+      if (!gl) {
+        status.textContent = 'Trình duyệt này không hỗ trợ WebGL để chạy thế giới 3D.';
+        return;
+      }
 
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x87ceeb);
-      scene.fog = new THREE.Fog(0x87ceeb, 22, 46);
-      const camera = new THREE.PerspectiveCamera(76, innerWidth / innerHeight, 0.1, 80);
-      camera.rotation.order = 'YXZ';
-      const player = camera.position;
-      player.set(0, 1.65, 5);
-      let yaw = 0;
-      let pitch = 0;
-      let jumpVelocity = 0;
-      const groundHeight = 1.65;
-      const held = new Set();
-      const colliders = [];
-      const skyLight = new THREE.HemisphereLight(0xd8efff, 0x647344, 2.2);
-      scene.add(skyLight);
-      const sun = new THREE.DirectionalLight(0xfff1cf, 2.4);
-      sun.position.set(-8, 18, 10);
-      scene.add(sun);
-
-      const cube = new THREE.BoxGeometry(1, 1, 1);
-      const grass = new THREE.MeshLambertMaterial({ color: 0x62a33d });
-      const dirt = new THREE.MeshLambertMaterial({ color: 0x79502c });
-      const grassBlocks = new THREE.InstancedMesh(cube, [dirt, dirt, grass, dirt, dirt, dirt], 35 * 35);
-      const matrix = new THREE.Matrix4();
-      let blockIndex = 0;
-      for (let x = -17; x < 18; x++) {
-        for (let z = -17; z < 18; z++) {
-          matrix.makeTranslation(x, -0.5, z);
-          grassBlocks.setMatrixAt(blockIndex++, matrix);
+      const vertexShader = `
+        attribute vec3 aPosition;
+        attribute vec3 aColor;
+        attribute vec3 aNormal;
+        uniform mat4 uMatrix;
+        varying vec3 vColor;
+        varying vec3 vNormal;
+        void main() {
+          gl_Position = uMatrix * vec4(aPosition, 1.0);
+          vColor = aColor;
+          vNormal = aNormal;
         }
-      }
-      grassBlocks.instanceMatrix.needsUpdate = true;
-      scene.add(grassBlocks);
-
-      const treeSpots = [];
-      for (let x = -15; x <= 15; x += 3) {
-        for (let z = -15; z <= 15; z += 3) {
-          const seed = Math.abs((x * 928371 + z * 364479) ^ (x * z * 17));
-          if (seed % 5 !== 0 || (Math.abs(x) < 3 && z > -5 && z < 9)) continue;
-          const tx = x + ((seed % 3) - 1) * 0.35;
-          const tz = z + (((seed >> 3) % 3) - 1) * 0.35;
-          treeSpots.push({ x: tx, z: tz });
+      `;
+      const fragmentShader = `
+        precision mediump float;
+        varying vec3 vColor;
+        varying vec3 vNormal;
+        void main() {
+          float light = 0.56 + 0.44 * max(dot(normalize(vNormal), normalize(vec3(-0.45, 0.82, 0.35))), 0.0);
+          gl_FragColor = vec4(vColor * light, 1.0);
         }
+      `;
+      function compileShader(type, source) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+        return shader;
       }
-      const trunkMaterial = new THREE.MeshLambertMaterial({ color: 0x70451f });
-      const leafMaterial = new THREE.MeshLambertMaterial({ color: 0x397d32 });
-      const trunks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 3, 0.7), trunkMaterial, treeSpots.length);
-      const leaves = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 2, 2.4), leafMaterial, treeSpots.length);
-      treeSpots.forEach((tree, i) => {
-        matrix.makeTranslation(tree.x, 1.5, tree.z);
-        trunks.setMatrixAt(i, matrix);
-        matrix.makeTranslation(tree.x, 3.2, tree.z);
-        leaves.setMatrixAt(i, matrix);
-        colliders.push(tree);
-      });
-      trunks.instanceMatrix.needsUpdate = true;
-      leaves.instanceMatrix.needsUpdate = true;
-      scene.add(trunks, leaves);
-
-      const chest = new THREE.Group();
-      chest.position.set(0, 0, -1);
-      const wood = new THREE.MeshLambertMaterial({ color: 0x9b5b25 });
-      const brightWood = new THREE.MeshLambertMaterial({ color: 0xc07b32 });
-      const gold = new THREE.MeshLambertMaterial({ color: 0xf1c94b });
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.58, 0.78), wood);
-      body.position.y = 0.3;
-      chest.add(body);
-      const lidPivot = new THREE.Group();
-      lidPivot.position.set(0, 0.58, 0.35);
-      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.2, 0.78), brightWood);
-      lid.position.z = -0.39;
-      lid.position.y = 0.1;
-      lidPivot.add(lid);
-      chest.add(lidPivot);
-      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.08), gold);
-      latch.position.set(0, 0.46, 0.41);
-      chest.add(latch);
-      scene.add(chest);
-
-      const openButton = document.querySelector('#open-chest');
-      const modal = document.querySelector('#chest-modal');
-      const closeButton = document.querySelector('#close-chest');
-      let opened = false;
-      let lastTime = performance.now();
-      let touchLook = null;
-
-      function resize() {
-        camera.aspect = innerWidth / innerHeight;
-        camera.updateProjectionMatrix();
-        renderer.setSize(innerWidth, innerHeight);
+      function createProgram() {
+        const program = gl.createProgram();
+        gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vertexShader));
+        gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fragmentShader));
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+        return program;
       }
-      addEventListener('resize', resize);
 
-      function nearChest() {
-        return Math.hypot(player.x - chest.position.x, player.z - chest.position.z) <= 3;
-      }
-      function tryOpenChest() {
-        if (!nearChest() || opened) return;
-        opened = true;
-        lidPivot.rotation.x = -1.35;
-        modal.hidden = false;
-        closeButton.focus();
-      }
-      function closeChest() {
-        modal.hidden = true;
-        canvas.focus({ preventScroll: true });
-      }
-      openButton.addEventListener('click', tryOpenChest);
-      closeButton.addEventListener('click', closeChest);
-      modal.addEventListener('click', event => { if (event.target === modal) closeChest(); });
+      try {
+        const program = createProgram();
+        gl.useProgram(program);
+        const locations = {
+          position: gl.getAttribLocation(program, 'aPosition'),
+          color: gl.getAttribLocation(program, 'aColor'),
+          normal: gl.getAttribLocation(program, 'aNormal'),
+          matrix: gl.getUniformLocation(program, 'uMatrix')
+        };
+        gl.enable(gl.DEPTH_TEST);
+        gl.clearColor(0.53, 0.80, 0.92, 1);
 
-      const keyMap = { KeyW: 'up', ArrowUp: 'up', KeyA: 'left', ArrowLeft: 'left', KeyS: 'down', ArrowDown: 'down', KeyD: 'right', ArrowRight: 'right' };
-      addEventListener('keydown', event => {
-        if (keyMap[event.code]) { held.add(keyMap[event.code]); event.preventDefault(); }
-        if (event.code === 'Space') { held.add('jump'); event.preventDefault(); }
-        if (event.code === 'KeyE' || event.code === 'Enter') tryOpenChest();
-        if (event.code === 'Escape') closeChest();
-      });
-      addEventListener('keyup', event => { if (keyMap[event.code]) held.delete(keyMap[event.code]); if (event.code === 'Space') held.delete('jump'); });
-      addEventListener('blur', () => held.clear());
-      document.querySelectorAll('.move').forEach(button => {
-        const direction = button.dataset.dir;
-        button.addEventListener('pointerdown', event => { event.preventDefault(); held.add(direction); button.setPointerCapture(event.pointerId); });
-        const release = () => held.delete(direction);
-        button.addEventListener('pointerup', release);
-        button.addEventListener('pointercancel', release);
-        button.addEventListener('lostpointercapture', release);
-      });
-      canvas.addEventListener('click', () => {
-        if (matchMedia('(pointer: fine)').matches && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
-      });
-      document.addEventListener('pointerlockchange', () => {
-        if (document.pointerLockElement === canvas) hint.textContent = 'WASD: di chuyển · Chuột: nhìn quanh · Space: nhảy · E: mở rương';
-        else hint.textContent = 'Nhấn vào thế giới để nhìn bằng chuột · WASD để đi · Space để nhảy';
-      });
-      document.addEventListener('mousemove', event => {
-        if (document.pointerLockElement !== canvas) return;
-        yaw -= event.movementX * 0.0024;
-        pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.0024, -1.45, 1.45);
-        camera.rotation.set(pitch, yaw, 0);
-      });
-      canvas.addEventListener('pointerdown', event => {
-        if (event.pointerType !== 'touch') return;
-        touchLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
-        canvas.setPointerCapture(event.pointerId);
-      });
-      canvas.addEventListener('pointermove', event => {
-        if (!touchLook || touchLook.id !== event.pointerId) return;
-        yaw -= (event.clientX - touchLook.x) * 0.006;
-        pitch = THREE.MathUtils.clamp(pitch - (event.clientY - touchLook.y) * 0.006, -1.45, 1.45);
-        touchLook.x = event.clientX;
-        touchLook.y = event.clientY;
-        camera.rotation.set(pitch, yaw, 0);
-      });
-      canvas.addEventListener('pointerup', () => { touchLook = null; });
-      canvas.addEventListener('pointercancel', () => { touchLook = null; });
+        function matMultiply(a, b) {
+          const out = new Float32Array(16);
+          for (let column = 0; column < 4; column++) {
+            for (let row = 0; row < 4; row++) {
+              for (let k = 0; k < 4; k++) out[column * 4 + row] += a[k * 4 + row] * b[column * 4 + k];
+            }
+          }
+          return out;
+        }
+        function translation(x, y, z) {
+          const out = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+          out[12] = x; out[13] = y; out[14] = z;
+          return out;
+        }
+        function rotationX(angle) {
+          const c = Math.cos(angle), s = Math.sin(angle);
+          return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]);
+        }
+        function perspective(fov, aspect, near, far) {
+          const f = 1 / Math.tan(fov / 2);
+          const out = new Float32Array(16);
+          out[0] = f / aspect; out[5] = f;
+          out[10] = (far + near) / (near - far); out[11] = -1;
+          out[14] = (2 * far * near) / (near - far);
+          return out;
+        }
+        function normalize(v) {
+          const length = Math.hypot(v[0], v[1], v[2]) || 1;
+          return [v[0] / length, v[1] / length, v[2] / length];
+        }
+        function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+        function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+        function lookAt(eye, center) {
+          const z = normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
+          const x = normalize(cross([0, 1, 0], z));
+          const y = cross(z, x);
+          const out = new Float32Array(16);
+          out[0]=x[0]; out[1]=y[0]; out[2]=z[0]; out[3]=0;
+          out[4]=x[1]; out[5]=y[1]; out[6]=z[1]; out[7]=0;
+          out[8]=x[2]; out[9]=y[2]; out[10]=z[2]; out[11]=0;
+          out[12]=-dot(x,eye); out[13]=-dot(y,eye); out[14]=-dot(z,eye); out[15]=1;
+          return out;
+        }
 
-      function blocked(x, z) {
-        if (Math.abs(x) > 16.4 || Math.abs(z) > 16.4) return true;
-        return colliders.some(tree => Math.abs(x - tree.x) < 0.68 && Math.abs(z - tree.z) < 0.68);
-      }
-      function animate(now) {
-        const dt = Math.min((now - lastTime) / 1000, 0.05);
-        lastTime = now;
-        let forward = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
-        let side = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
-        const magnitude = Math.hypot(forward, side) || 1;
-        forward /= magnitude;
-        side /= magnitude;
-        const speed = 4.6;
-        const dx = (-Math.sin(yaw) * forward + Math.cos(yaw) * side) * speed * dt;
-        const dz = (-Math.cos(yaw) * forward - Math.sin(yaw) * side) * speed * dt;
-        if (!blocked(player.x + dx, player.z)) player.x += dx;
-        if (!blocked(player.x, player.z + dz)) player.z += dz;
-        if (held.has('jump') && player.y <= groundHeight + 0.01) jumpVelocity = 6.2;
-        jumpVelocity -= 18 * dt;
-        player.y = Math.max(groundHeight, player.y + jumpVelocity * dt);
-        if (player.y === groundHeight) jumpVelocity = 0;
-        camera.rotation.set(pitch, yaw, 0);
-        const near = nearChest();
-        openButton.hidden = !near || opened;
-        status.textContent = opened ? 'Bạn đã mở rương DracoMC!' : near ? 'Bạn đang ở gần rương — nhấn E hoặc nút MỞ RƯƠNG.' : 'Tìm chiếc rương phía trước và đến gần trong 3 block.';
-        renderer.render(scene, camera);
+        const faces = [
+          { normal:[1,0,0], points:[[1,-1,-1],[1,-1,1],[1,1,1],[1,1,-1]], side:0 },
+          { normal:[-1,0,0], points:[[-1,-1,1],[-1,-1,-1],[-1,1,-1],[-1,1,1]], side:1 },
+          { normal:[0,1,0], points:[[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1]], side:2 },
+          { normal:[0,-1,0], points:[[-1,-1,1],[1,-1,1],[1,-1,-1],[-1,-1,-1]], side:3 },
+          { normal:[0,0,1], points:[[1,-1,1],[-1,-1,1],[-1,1,1],[1,1,1]], side:4 },
+          { normal:[0,0,-1], points:[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1]], side:5 }
+        ];
+        function addCube(data, x, y, z, sx, sy, sz, colors) {
+          const triangles = [0,1,2,0,2,3];
+          for (const face of faces) {
+            const color = colors[face.side];
+            for (const index of triangles) {
+              const point = face.points[index];
+              data.push(x + point[0] * sx / 2, y + point[1] * sy / 2, z + point[2] * sz / 2, color[0], color[1], color[2], ...face.normal);
+            }
+          }
+        }
+        function color(hex) { return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; }
+        function allFaces(hex) { const c = color(hex); return [c,c,c,c,c,c]; }
+        function makeMesh(data) {
+          const buffer = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+          return { buffer, count: data.length / 9 };
+        }
+        const worldData = [];
+        const grassTop = color(0x64a63e);
+        const grassSide = color(0x79502c);
+        const dirtBottom = color(0x654222);
+        const groundColors = [grassSide, grassSide, grassTop, dirtBottom, grassSide, grassSide];
+        for (let x = -17; x < 18; x++) {
+          for (let z = -17; z < 18; z++) {
+            const shade = ((x * 19 + z * 37) & 7) * 0.006;
+            const top = [grassTop[0] + shade, grassTop[1] + shade, grassTop[2] + shade];
+            addCube(worldData, x, -0.5, z, 1, 1, 1, [groundColors[0],groundColors[1],top,groundColors[3],groundColors[4],groundColors[5]]);
+          }
+        }
+        const treeSpots = [];
+        for (let x = -15; x <= 15; x += 3) {
+          for (let z = -15; z <= 15; z += 3) {
+            const seed = Math.abs((x * 928371 + z * 364479) ^ (x * z * 17));
+            if (seed % 5 !== 0 || (Math.abs(x) < 3 && z > -5 && z < 9)) continue;
+            const tx = x + ((seed % 3) - 1) * 0.35;
+            const tz = z + (((seed >> 3) % 3) - 1) * 0.35;
+            treeSpots.push({ x: tx, z: tz });
+            addCube(worldData, tx, 1.5, tz, 0.7, 3, 0.7, allFaces(0x70451f));
+            addCube(worldData, tx, 3.2, tz, 2.4, 2, 2.4, allFaces(0x397d32));
+          }
+        }
+        const chestWood = [color(0x88501f),color(0x88501f),color(0xb87531),color(0x674018),color(0x9b5b25),color(0x9b5b25)];
+        addCube(worldData, 0, 0.3, -1, 0.95, 0.58, 0.78, chestWood);
+        addCube(worldData, 0, 0.45, -0.58, 0.14, 0.28, 0.08, allFaces(0xf1c94b));
+        const worldMesh = makeMesh(worldData);
+        const lidData = [];
+        addCube(lidData, 0, 0.68, 0, 0.95, 0.2, 0.78, allFaces(0xc07b32));
+        const lidMesh = makeMesh(lidData);
+
+        function bindMesh(mesh) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+          const stride = 9 * Float32Array.BYTES_PER_ELEMENT;
+          gl.enableVertexAttribArray(locations.position);
+          gl.vertexAttribPointer(locations.position, 3, gl.FLOAT, false, stride, 0);
+          gl.enableVertexAttribArray(locations.color);
+          gl.vertexAttribPointer(locations.color, 3, gl.FLOAT, false, stride, 3 * Float32Array.BYTES_PER_ELEMENT);
+          gl.enableVertexAttribArray(locations.normal);
+          gl.vertexAttribPointer(locations.normal, 3, gl.FLOAT, false, stride, 6 * Float32Array.BYTES_PER_ELEMENT);
+        }
+        function drawMesh(mesh, matrix) {
+          bindMesh(mesh);
+          gl.uniformMatrix4fv(locations.matrix, false, matrix);
+          gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+        }
+
+        let width = innerWidth;
+        let height = innerHeight;
+        function resize() {
+          const dpr = Math.min(devicePixelRatio || 1, 1.5);
+          width = innerWidth;
+          height = innerHeight;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          canvas.style.width = width + 'px';
+          canvas.style.height = height + 'px';
+          gl.viewport(0, 0, canvas.width, canvas.height);
+        }
+        addEventListener('resize', resize);
+        resize();
+
+        const player = { x: 0, y: 1.65, z: 5, speed: 4.6, jumpVelocity: 0 };
+        const chestPosition = { x: 0, y: 0, z: -1 };
+        const held = new Set();
+        let yaw = 0;
+        let pitch = 0;
+        let opened = false;
+        let lidAngle = 0;
+        let lastTime = performance.now();
+        let touchLook = null;
+        const openButton = document.querySelector('#open-chest');
+        const modal = document.querySelector('#chest-modal');
+        const closeButton = document.querySelector('#close-chest');
+
+        function nearChest() { return Math.hypot(player.x - chestPosition.x, player.z - chestPosition.z) <= 3; }
+        function tryOpenChest() {
+          if (!nearChest() || opened) return;
+          opened = true;
+          modal.hidden = false;
+          closeButton.focus();
+        }
+        function closeChest() { modal.hidden = true; canvas.focus({ preventScroll: true }); }
+        openButton.addEventListener('click', tryOpenChest);
+        closeButton.addEventListener('click', closeChest);
+        modal.addEventListener('click', event => { if (event.target === modal) closeChest(); });
+
+        const keyMap = { KeyW:'up', ArrowUp:'up', KeyA:'left', ArrowLeft:'left', KeyS:'down', ArrowDown:'down', KeyD:'right', ArrowRight:'right' };
+        addEventListener('keydown', event => {
+          if (keyMap[event.code]) { held.add(keyMap[event.code]); event.preventDefault(); }
+          if (event.code === 'Space') { held.add('jump'); event.preventDefault(); }
+          if (event.code === 'KeyE' || event.code === 'Enter') tryOpenChest();
+          if (event.code === 'Escape') closeChest();
+        });
+        addEventListener('keyup', event => { if (keyMap[event.code]) held.delete(keyMap[event.code]); if (event.code === 'Space') held.delete('jump'); });
+        addEventListener('blur', () => held.clear());
+        document.querySelectorAll('.move').forEach(button => {
+          const direction = button.dataset.dir;
+          button.addEventListener('pointerdown', event => { event.preventDefault(); held.add(direction); button.setPointerCapture(event.pointerId); });
+          const release = () => held.delete(direction);
+          button.addEventListener('pointerup', release);
+          button.addEventListener('pointercancel', release);
+          button.addEventListener('lostpointercapture', release);
+        });
+        canvas.addEventListener('click', () => {
+          if (matchMedia('(pointer: fine)').matches && document.pointerLockElement !== canvas) canvas.requestPointerLock?.();
+        });
+        document.addEventListener('pointerlockchange', () => {
+          hint.textContent = document.pointerLockElement === canvas
+            ? 'WASD: di chuyển · Chuột: nhìn quanh · Space: nhảy · E: mở rương'
+            : 'Nhấn vào thế giới để nhìn bằng chuột · WASD để đi · Space để nhảy';
+        });
+        document.addEventListener('mousemove', event => {
+          if (document.pointerLockElement !== canvas) return;
+          yaw -= event.movementX * 0.0024;
+          pitch = Math.max(-1.45, Math.min(1.45, pitch - event.movementY * 0.0024));
+        });
+        canvas.addEventListener('pointerdown', event => {
+          if (event.pointerType !== 'touch') return;
+          touchLook = { id: event.pointerId, x: event.clientX, y: event.clientY };
+          canvas.setPointerCapture(event.pointerId);
+        });
+        canvas.addEventListener('pointermove', event => {
+          if (!touchLook || touchLook.id !== event.pointerId) return;
+          yaw -= (event.clientX - touchLook.x) * 0.006;
+          pitch = Math.max(-1.45, Math.min(1.45, pitch - (event.clientY - touchLook.y) * 0.006));
+          touchLook.x = event.clientX;
+          touchLook.y = event.clientY;
+        });
+        canvas.addEventListener('pointerup', () => { touchLook = null; });
+        canvas.addEventListener('pointercancel', () => { touchLook = null; });
+
+        function blocked(x, z) {
+          if (Math.abs(x) > 16.4 || Math.abs(z) > 16.4) return true;
+          return treeSpots.some(tree => Math.abs(x - tree.x) < 0.68 && Math.abs(z - tree.z) < 0.68);
+        }
+        function animate(now) {
+          const dt = Math.min((now - lastTime) / 1000, 0.05);
+          lastTime = now;
+          let forward = (held.has('up') ? 1 : 0) - (held.has('down') ? 1 : 0);
+          let side = (held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0);
+          const magnitude = Math.hypot(forward, side) || 1;
+          forward /= magnitude;
+          side /= magnitude;
+          const dx = (-Math.sin(yaw) * forward + Math.cos(yaw) * side) * player.speed * dt;
+          const dz = (-Math.cos(yaw) * forward - Math.sin(yaw) * side) * player.speed * dt;
+          if (!blocked(player.x + dx, player.z)) player.x += dx;
+          if (!blocked(player.x, player.z + dz)) player.z += dz;
+          if (held.has('jump') && player.y <= 1.651) player.jumpVelocity = 6.2;
+          player.jumpVelocity -= 18 * dt;
+          player.y = Math.max(1.65, player.y + player.jumpVelocity * dt);
+          if (player.y === 1.65) player.jumpVelocity = 0;
+
+          const forwardX = -Math.sin(yaw) * Math.cos(pitch);
+          const forwardY = Math.sin(pitch);
+          const forwardZ = -Math.cos(yaw) * Math.cos(pitch);
+          const view = lookAt([player.x, player.y, player.z], [player.x + forwardX, player.y + forwardY, player.z + forwardZ]);
+          const projection = perspective(Math.PI / 3, width / height, 0.1, 70);
+          const viewProjection = matMultiply(projection, view);
+          gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+          drawMesh(worldMesh, viewProjection);
+          lidAngle += ((opened ? -1.35 : 0) - lidAngle) * Math.min(dt * 8, 1);
+          const lidModel = matMultiply(
+            matMultiply(matMultiply(translation(0, 0, -1), translation(0, 0.58, 0.39)), rotationX(lidAngle)),
+            translation(0, -0.58, -0.39)
+          );
+          drawMesh(lidMesh, matMultiply(viewProjection, lidModel));
+          const near = nearChest();
+          openButton.hidden = !near || opened;
+          status.textContent = opened ? 'Bạn đã mở rương DracoMC!' : near ? 'Bạn đang ở gần rương — nhấn E hoặc nút MỞ RƯƠNG.' : 'Tìm chiếc rương phía trước và đến gần trong 3 block.';
+          requestAnimationFrame(animate);
+        }
+        status.textContent = 'Nhấn vào màn hình để bắt đầu · WASD di chuyển · Chuột để nhìn quanh';
         requestAnimationFrame(animate);
       }
-      requestAnimationFrame(animate);
-    }
+    })();
   </script>
 </body>
 </html>
