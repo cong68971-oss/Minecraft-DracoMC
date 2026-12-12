@@ -1,54 +1,237 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#101510">
   <title>Minecraft DracoMC</title>
   <style>
+    :root { color-scheme: dark; font-family: system-ui, Arial, sans-serif; }
     * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      overflow: hidden;
-      background: radial-gradient(ellipse at 50% 100%, #314624 0, transparent 55%), linear-gradient(180deg, #09131d, #121b13 75%, #172111);
-      color: #f5f2df;
-      font-family: Arial, Helvetica, sans-serif;
-    }
-    body::before, body::after {
-      content: "";
-      position: fixed;
-      inset: 0;
-      pointer-events: none;
-    }
-    body::before {
-      opacity: .35;
-      background-image: radial-gradient(#fff 1px, transparent 1px);
-      background-size: 70px 70px;
-      animation: stars 24s linear infinite;
-    }
-    body::after {
-      background: linear-gradient(transparent 65%, rgba(0,0,0,.35));
-    }
-    main { position: relative; z-index: 1; text-align: center; padding: 2rem; animation: appear 1s ease-out both; }
-    .eyebrow { margin: 0 0 1rem; color: #c9dfa0; font-size: clamp(.8rem, 2vw, 1rem); letter-spacing: .45em; text-transform: uppercase; }
-    h1 { margin: 0; font-size: clamp(2.4rem, 9vw, 7rem); line-height: .95; letter-spacing: .03em; text-transform: uppercase; text-shadow: 0 5px 0 #423d20, 0 10px 24px rgba(0,0,0,.5); }
-    h1 span { display: block; }
-    .gold { margin-top: .18em; color: #ffd84d; text-shadow: 0 3px 0 #805a14, 0 0 24px rgba(255,216,77,.36); animation: glow 2.5s ease-in-out infinite alternate; }
-    .rule { width: min(220px, 55vw); height: 5px; margin: 2rem auto 0; background: repeating-linear-gradient(90deg, #829c4e 0 14px, #4f6931 14px 28px); box-shadow: 0 4px 0 rgba(0,0,0,.25); }
-    @keyframes appear { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes glow { from { filter: brightness(.92); } to { filter: brightness(1.18); } }
-    @keyframes stars { to { transform: translateY(70px); } }
-    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+    body { margin: 0; min-height: 100vh; overflow: hidden; background: #101510; color: #fff8df; }
+    #world { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+    .hud { position: fixed; z-index: 2; top: max(14px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); width: min(94vw, 560px); padding: 11px 16px; border: 2px solid #827143; border-radius: 8px; background: rgba(25, 30, 21, .88); box-shadow: 0 5px 0 rgba(0,0,0,.35); text-align: center; }
+    .hud strong { color: #ffd84d; letter-spacing: .07em; }
+    .hud p { margin: 4px 0 0; color: #ded8c4; font-size: 13px; }
+    .controls { position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); display: grid; grid-template: repeat(2, 54px) / repeat(3, 54px); gap: 5px; }
+    button { color: inherit; font: inherit; cursor: pointer; touch-action: none; }
+    .move { border: 2px solid #a68b4e; border-radius: 8px; background: rgba(38, 42, 30, .88); font-size: 22px; box-shadow: 0 4px 0 #272719; }
+    .move:active { transform: translateY(3px); box-shadow: 0 1px 0 #272719; background: #59613a; }
+    .up { grid-area: 1 / 2; }.left { grid-area: 2 / 1; }.down { grid-area: 2 / 2; }.right { grid-area: 2 / 3; }
+    #open-chest { position: fixed; z-index: 3; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 13px 22px; border: 2px solid #ffe27a; border-radius: 8px; background: #96621e; color: white; font-weight: 800; box-shadow: 0 5px 0 #51370f; }
+    #open-chest:active { transform: translate(-50%, 3px); box-shadow: 0 2px 0 #51370f; }
+    [hidden] { display: none !important; }
+    .modal { position: fixed; z-index: 5; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(0,0,0,.68); }
+    .chest-panel { width: min(100%, 390px); padding: 22px; border: 3px solid #a98d54; border-radius: 10px; background: #2b2a20; box-shadow: 0 10px 0 #171710; text-align: center; }
+    .chest-panel h2 { margin: 0 0 8px; color: #ffd84d; }
+    .chest-panel p { margin: 0 0 18px; color: #e8dfc7; }
+    .loot { display: flex; justify-content: center; gap: 12px; margin-bottom: 20px; }
+    .loot span { padding: 13px 10px; border: 2px solid #6f684e; border-radius: 6px; background: #424031; }
+    #close-chest { padding: 10px 20px; border: 2px solid #c0ae76; border-radius: 6px; background: #58613a; }
+    .hint { position: fixed; z-index: 2; right: 14px; bottom: max(20px, env(safe-area-inset-bottom)); max-width: 180px; color: #fff4d1; font-size: 12px; text-align: right; text-shadow: 0 2px 3px #000; }
+    @media (max-width: 520px) { .hud p { font-size: 11px; }.hint { bottom: 150px; right: 12px; max-width: 125px; } }
   </style>
 </head>
 <body>
-  <main aria-label="Welcome to Minecraft DracoMC">
-    <p class="eyebrow">A new world awaits</p>
-    <h1><span>Welcome</span><span class="gold">to DracoMC</span></h1>
-    <div class="rule" aria-hidden="true"></div>
-  </main>
+  <canvas id="world" aria-label="Thế giới Minecraft DracoMC"></canvas>
+  <header class="hud">
+    <strong>MINECRAFT DRACOMC</strong>
+    <p id="status">Dùng phím mũi tên / WASD hoặc các nút để di chuyển.</p>
+  </header>
+  <div class="controls" aria-label="Điều khiển di chuyển">
+    <button class="move up" data-dir="up" aria-label="Đi lên">▲</button>
+    <button class="move left" data-dir="left" aria-label="Đi sang trái">◀</button>
+    <button class="move down" data-dir="down" aria-label="Đi xuống">▼</button>
+    <button class="move right" data-dir="right" aria-label="Đi sang phải">▶</button>
+  </div>
+  <button id="open-chest" hidden>🧰 MỞ RƯƠNG</button>
+  <p class="hint">Tìm chiếc rương gỗ trong thế giới!</p>
+  <div class="modal" id="chest-modal" role="dialog" aria-modal="true" aria-labelledby="chest-title" hidden>
+    <section class="chest-panel">
+      <h2 id="chest-title">Rương DracoMC</h2>
+      <p>Bạn tìm thấy kho báu!</p>
+      <div class="loot"><span>💎 Kim cương ×3</span><span>🪙 Vàng ×8</span></div>
+      <button id="close-chest">Đóng rương</button>
+    </section>
+  </div>
+  <script>
+    (() => {
+      const canvas = document.querySelector('#world');
+      const ctx = canvas.getContext('2d');
+      const status = document.querySelector('#status');
+      const openButton = document.querySelector('#open-chest');
+      const modal = document.querySelector('#chest-modal');
+      const closeButton = document.querySelector('#close-chest');
+      const tile = 48;
+      const worldSize = 80;
+      const player = { x: 32 * tile + tile / 2, y: 32 * tile + tile / 2, speed: 190 };
+      const chest = { x: 37 * tile + tile / 2, y: 32 * tile + tile / 2 };
+      const held = new Set();
+      let opened = false;
+      let lastTime = 0;
+      let viewWidth = innerWidth;
+      let viewHeight = innerHeight;
+
+      function resize() {
+        const dpr = Math.min(devicePixelRatio || 1, 2);
+        viewWidth = innerWidth;
+        viewHeight = innerHeight;
+        canvas.width = Math.round(viewWidth * dpr);
+        canvas.height = Math.round(viewHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      addEventListener('resize', resize);
+      resize();
+
+      function distanceToChest() {
+        return Math.hypot(player.x - chest.x, player.y - chest.y) / tile;
+      }
+
+      function updateStatus() {
+        const distance = distanceToChest();
+        const near = distance <= 3;
+        openButton.hidden = !near || opened;
+        if (opened) status.textContent = 'Rương đã được mở!';
+        else if (near) status.textContent = 'Bạn đang ở gần rương — nhấn MỞ RƯƠNG!';
+        else status.textContent = 'Di chuyển đến chiếc rương để mở (còn ' + Math.max(0, Math.ceil(distance - 3)) + ' block).';
+      }
+
+      function drawTile(x, y, sx, sy) {
+        const hash = (x * 73856093 ^ y * 19349663) >>> 0;
+        const greens = ['#588b3c', '#5d9140', '#568638', '#629447'];
+        ctx.fillStyle = greens[hash % greens.length];
+        ctx.fillRect(sx, sy, tile, tile);
+        ctx.fillStyle = 'rgba(27, 56, 27, .12)';
+        ctx.fillRect(sx, sy + tile - 4, tile, 4);
+        ctx.fillStyle = 'rgba(218, 237, 142, .16)';
+        ctx.fillRect(sx + (hash % 37) + 4, sy + ((hash >>> 8) % 35) + 5, 4, 4);
+        ctx.strokeStyle = 'rgba(30, 58, 25, .16)';
+        ctx.strokeRect(sx, sy, tile, tile);
+        if (hash % 19 === 2) {
+          ctx.fillStyle = '#e0cf77';
+          ctx.fillRect(sx + 14, sy + 24, 5, 8);
+          ctx.fillStyle = '#f2e8ad';
+          ctx.fillRect(sx + 12, sy + 20, 9, 6);
+        }
+        if (hash % 41 === 8 && Math.hypot((x + .5) * tile - chest.x, (y + .5) * tile - chest.y) > tile * 2) {
+          ctx.fillStyle = '#493927';
+          ctx.fillRect(sx + 20, sy + 22, 8, 15);
+          ctx.fillStyle = '#34713a';
+          ctx.fillRect(sx + 10, sy + 5, 29, 24);
+          ctx.fillRect(sx + 5, sy + 12, 39, 13);
+          ctx.fillStyle = '#4d8c45';
+          ctx.fillRect(sx + 15, sy + 8, 10, 9);
+        }
+      }
+
+      function drawChest(sx, sy) {
+        const bob = opened ? 0 : Math.sin(performance.now() / 260) * 2;
+        sy += bob;
+        ctx.fillStyle = 'rgba(0,0,0,.28)';
+        ctx.fillRect(sx + 5, sy + 38, 39, 8);
+        ctx.fillStyle = '#754318';
+        ctx.fillRect(sx + 4, sy + 16, 40, 26);
+        ctx.fillStyle = '#a76425';
+        ctx.fillRect(sx + 4, sy + 13, 40, 12);
+        ctx.fillStyle = '#c18134';
+        ctx.fillRect(sx + 7, sy + 15, 34, 7);
+        ctx.fillStyle = '#e6bb50';
+        ctx.fillRect(sx + 21, sy + 17, 7, 23);
+        ctx.fillRect(sx + 19, sy + 24, 11, 9);
+        ctx.fillStyle = '#ffdf74';
+        ctx.fillRect(sx + 22, sy + 26, 5, 5);
+        if (opened) {
+          ctx.fillStyle = '#b87531';
+          ctx.fillRect(sx + 4, sy + 5, 40, 11);
+          ctx.fillStyle = '#d39342';
+          ctx.fillRect(sx + 7, sy + 7, 34, 7);
+        }
+      }
+
+      function drawPlayer(sx, sy) {
+        ctx.fillStyle = 'rgba(0,0,0,.25)';
+        ctx.fillRect(sx + 8, sy + 39, 32, 7);
+        ctx.fillStyle = '#276b9a';
+        ctx.fillRect(sx + 8, sy + 22, 32, 17);
+        ctx.fillStyle = '#55b6cf';
+        ctx.fillRect(sx + 8, sy + 20, 32, 6);
+        ctx.fillStyle = '#d49a6a';
+        ctx.fillRect(sx + 12, sy + 4, 24, 19);
+        ctx.fillStyle = '#49301f';
+        ctx.fillRect(sx + 11, sy + 3, 26, 7);
+        ctx.fillStyle = '#241c18';
+        ctx.fillRect(sx + 17, sy + 12, 3, 3);
+        ctx.fillRect(sx + 29, sy + 12, 3, 3);
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, viewWidth, viewHeight);
+        const cameraX = player.x - viewWidth / 2;
+        const cameraY = player.y - viewHeight / 2;
+        const startX = Math.floor(cameraX / tile);
+        const startY = Math.floor(cameraY / tile);
+        const endX = Math.ceil((cameraX + viewWidth) / tile);
+        const endY = Math.ceil((cameraY + viewHeight) / tile);
+        for (let y = startY; y <= endY; y++) {
+          for (let x = startX; x <= endX; x++) {
+            if (x < 0 || y < 0 || x >= worldSize || y >= worldSize) {
+              ctx.fillStyle = '#293a2a';
+              ctx.fillRect(x * tile - cameraX, y * tile - cameraY, tile, tile);
+            } else drawTile(x, y, x * tile - cameraX, y * tile - cameraY);
+          }
+        }
+        drawChest(chest.x - cameraX - tile / 2, chest.y - cameraY - tile / 2);
+        drawPlayer(viewWidth / 2 - tile / 2, viewHeight / 2 - tile / 2);
+      }
+
+      function frame(time) {
+        const dt = Math.min((time - lastTime) / 1000 || 0, .05);
+        lastTime = time;
+        let dx = 0;
+        let dy = 0;
+        if (held.has('left')) dx--;
+        if (held.has('right')) dx++;
+        if (held.has('up')) dy--;
+        if (held.has('down')) dy++;
+        if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
+        player.x = Math.max(tile / 2, Math.min(worldSize * tile - tile / 2, player.x + dx * player.speed * dt));
+        player.y = Math.max(tile / 2, Math.min(worldSize * tile - tile / 2, player.y + dy * player.speed * dt));
+        draw();
+        updateStatus();
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+
+      const keyMap = { ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down', ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
+      addEventListener('keydown', event => {
+        const dir = keyMap[event.key];
+        if (dir) { event.preventDefault(); held.add(dir); }
+        if (event.key === 'e' || event.key === 'E' || event.key === 'Enter') tryOpenChest();
+        if (event.key === 'Escape') closeChest();
+      });
+      addEventListener('keyup', event => { if (keyMap[event.key]) held.delete(keyMap[event.key]); });
+      addEventListener('blur', () => held.clear());
+      document.querySelectorAll('.move').forEach(button => {
+        const dir = button.dataset.dir;
+        button.addEventListener('pointerdown', event => { event.preventDefault(); held.add(dir); button.setPointerCapture(event.pointerId); });
+        const release = () => held.delete(dir);
+        button.addEventListener('pointerup', release);
+        button.addEventListener('pointercancel', release);
+        button.addEventListener('lostpointercapture', release);
+      });
+
+      function tryOpenChest() {
+        if (distanceToChest() <= 3) {
+          opened = true;
+          modal.hidden = false;
+          closeButton.focus();
+        }
+      }
+      function closeChest() { modal.hidden = true; }
+      openButton.addEventListener('click', tryOpenChest);
+      closeButton.addEventListener('click', closeChest);
+      modal.addEventListener('click', event => { if (event.target === modal) closeChest(); });
+    })();
+  </script>
 </body>
 </html>
